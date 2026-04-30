@@ -77,7 +77,7 @@ erDiagram
     }
 
     METADATA {
-        guid asset_id PK FK
+        guid asset_id PK "FK to MEDIA_ASSET"
         int width
         int height
         int orientation_degrees
