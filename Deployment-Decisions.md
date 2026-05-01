@@ -87,18 +87,18 @@ CORS__ALLOWED_ORIGINS=https://photos.myhome.net  ← production without reverse 
 
 ---
 
-## ADR-12 — Worker-per-user binding via WORKER__USER + volume mount
+## ADR-12 — Single Worker processes all users; WORKER__USER optional for dedicated binding
 
-**Decision:** A Worker instance is bound to a user by two declarations in `docker-compose.yml`:
-1. `WORKER__USER` env var — the email or username of the user (human-readable; no GUIDs)
-2. A volume mount — the physical NAS folder mapped to `/data/originals` inside the container
+**Decision:** By default a single Worker instance handles all users. `WORKER__USER` is an optional env var that pins a Worker to one specific user.
 
-**Context:** An earlier design used `WORKER__STORAGE_CONFIG_ID` (a UUID) which required looking up a database-generated ID before writing the compose file. This was operationally awkward.
+**Default behaviour (no WORKER__USER set):**
+1. On startup, load all `UserStorageConfig` records from the database
+2. Crawl each user's root in round-robin order so no single large library starves others
+3. One Worker container in `docker-compose.yml` — no duplication needed for multi-user setups
 
-**Behaviour on startup:**
-1. Worker reads `WORKER__USER` from environment; fails immediately if missing or empty
-2. Looks up the user in the database by email or username
-3. Auto-creates or updates the `UserStorageConfig` record for `WORKER__ROOT` (default `/data/originals`)
-4. Begins the first crawl
+**Optional dedicated binding (WORKER__USER set):**
+1. Worker loads only the `UserStorageConfig` records belonging to the specified user
+2. Useful for giving a specific user a dedicated Worker (e.g. a power user with a very large library), or for isolated testing
+3. Multiple Workers can run in parallel — one default Worker plus one or more dedicated Workers — without processing the same files twice, because the `content_hash` skip-if-exists check is idempotent
 
-**Multi-user setup:** Duplicate the worker block in `docker-compose.yml`, one block per user. The compose file is the self-documenting source of truth for which physical folder belongs to which user.
+**Context:** An earlier design required one Worker per user, bound by `WORKER__USER`. This was operationally cumbersome — every new user meant editing `docker-compose.yml` and restarting. The single-Worker default eliminates that friction. Horizontal scaling with coordinated multi-Worker processing is tracked separately in [Discussions](https://github.com/bitbiter-dev/anichron/discussions).

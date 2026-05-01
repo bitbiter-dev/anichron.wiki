@@ -31,47 +31,39 @@ The API is available on port `8080`. The first user to register becomes the boot
 
 ## Multi-user setup
 
-One Worker container handles one user. To add a second user, duplicate the `anichron-worker` block in `docker-compose.yml` and give it a unique container name, `WORKER__USER`, and volume mount:
+**A single Worker handles all users by default.** No extra configuration is needed — the Worker discovers all registered users and their NAS paths from the database on startup, then crawls each in round-robin order.
+
+Each user's NAS folder must be mounted into the single Worker container. If all users share one NAS root, one mount is enough:
+
+```yaml
+anichron-worker:
+  volumes:
+    - /nas:/data/originals:ro          # all users' folders under one root
+    - ${BASE_PATH}/anichron/proxy_cache:/data/proxies:rw
+```
+
+If users have separate NAS roots, mount them as subdirectories:
+
+```yaml
+anichron-worker:
+  volumes:
+    - /nas/alice:/data/originals/alice:ro
+    - /nas/bob:/data/originals/bob:ro
+    - ${BASE_PATH}/anichron/proxy_cache:/data/proxies:rw
+```
+
+**Dedicated Worker for one user (optional):** Set `WORKER__USER` on a Worker container to pin it to a specific user. This is useful when one user has a very large library and needs a dedicated processor:
 
 ```yaml
 anichron-worker-alice:
-  image: ${DOCKERHUB_USERNAME}/anichron-worker:latest
-  container_name: anichron-worker-alice
-  restart: unless-stopped
   environment:
-    - POSTGRES_CONNECTION__HOST=anichron-db
-    - POSTGRES_CONNECTION__DBNAME=anichron
-    - POSTGRES_CONNECTION__PORT=5432
-    - POSTGRES_CONNECTION__USER=anichron_admin
-    - POSTGRES_CONNECTION__PASSWORD=${DB_PW}
     - WORKER__USER=alice@example.com
   volumes:
     - /nas/alice:/data/originals:ro
     - ${BASE_PATH}/anichron/proxy_cache:/data/proxies:rw
-  depends_on:
-    anichron-db:
-      condition: service_healthy
-
-anichron-worker-bob:
-  image: ${DOCKERHUB_USERNAME}/anichron-worker:latest
-  container_name: anichron-worker-bob
-  restart: unless-stopped
-  environment:
-    - POSTGRES_CONNECTION__HOST=anichron-db
-    - POSTGRES_CONNECTION__DBNAME=anichron
-    - POSTGRES_CONNECTION__PORT=5432
-    - POSTGRES_CONNECTION__USER=anichron_admin
-    - POSTGRES_CONNECTION__PASSWORD=${DB_PW}
-    - WORKER__USER=bob@example.com
-  volumes:
-    - /nas/bob:/data/originals:ro
-    - ${BASE_PATH}/anichron/proxy_cache:/data/proxies:rw
-  depends_on:
-    anichron-db:
-      condition: service_healthy
 ```
 
-Each NAS path must belong to exactly one user — sharing a path between two Workers is not supported. See [Deployment Decisions](Deployment-Decisions#adr-11) for the rationale.
+Each NAS path must belong to exactly one user — sharing a path between users is not supported. See [Deployment Decisions](Deployment-Decisions#adr-11) and [ADR-12](Deployment-Decisions#adr-12) for the rationale.
 
 ---
 
