@@ -18,7 +18,7 @@ Establish the skeleton that every other Epic builds on.
 | 1.6 | Configure `appsettings.json` and environment variable wiring for DB connection | Read from `POSTGRES_CONNECTION__*` env vars / Docker secrets |
 | 1.7 | Set up `docker-compose.yml` with `anichron-db`, `anichron-api`, `anichron-worker` | Volume mounts: `/data/originals` (`:ro`), `/data/proxies` (`:rw`/`:ro`) |
 | 1.8 | Add multi-stage Dockerfiles for API (Alpine) and Worker (Noble + FFmpeg + intel-media-va-driver) | Worker must not use Alpine — QuickSync requires Noble |
-| 1.9 | Configure GitHub Actions CI/CD to build and tag API + Worker images in parallel | `.github/workflows/ci.yml`; images tagged `0.0.<run_number>` + `latest` on master |
+| 1.9 | Configure GitHub Actions CI/CD to build and tag API + Worker images in parallel | `.github/workflows/ci.yml`; see [Versioning and Releases](Versioning-and-Releases) for the tagging scheme |
 | 1.10 | Add `Anichron.UI` project scaffold (Next.js / React) | Connect to API container only |
 
 ---
