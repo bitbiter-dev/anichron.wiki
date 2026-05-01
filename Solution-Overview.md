@@ -1,54 +1,33 @@
 # Solution Overview
 
-The project follows a **Clean Architecture** approach using a shared core to ensure data consistency between the background engine and the user interface.
+Anichron follows a **Clean Architecture** approach with a shared core library. The separation keeps heavy media processing away from the responsive API.
 
-## Project Structure
+## Project structure
 
-### Anichron.Core (Class Library)
+| Project | Role |
+|---------|------|
+| `Anichron.Core` | Single source of truth: domain models, `AnichronDbContext`, all Fluent API configuration, shared utilities (XXHash64, path parsing). Zero dependencies on other projects. |
+| `Anichron.Infrastructure` | DI wiring; reads DB connection from `POSTGRES_CONNECTION__*` env vars or Docker secrets. |
+| `Anichron.API` | ASP.NET Core Minimal APIs — read-only queries, DTO mapping, proxy file serving, originals on demand. All routes prefixed `/api/v1/`. |
+| `Anichron.Worker` | `BackgroundService` — NAS crawling, EXIF extraction, FFmpeg transcoding, proxy generation, reconciliation. Bound to one user via `WORKER__USER`; auto-creates `UserStorageConfig` on startup. |
 
-- **Single Source of Truth:** Contains the `AnichronDbContext` and all database configuration (Fluent API).
-- **Domain Models:** Holds the central entities (`MediaAsset`, `Burst`, `Metadata`).
-- **Shared Logic:** Houses the `XXHash64` implementation and path-parsing utilities used by both the Worker and API.
-
-### Anichron.Worker (Console Application)
-
-- **Ingestion Engine:** Periodically crawls the NAS root folders to identify new or moved files.
-- **Media Processing:** Executes **FFmpeg** commands for video transcoding and **ImageSharp/ExifLib** for photo metadata extraction.
-- **Proxy Generation:** Utilises Intel QuickSync to generate thumbnails and web-optimised video versions.
-- **Writer:** Responsible for all initial database inserts and reconciliation (soft-deletes).
-
-### Anichron.API (ASP.NET Core API)
-
-- **Query Handler:** Executes optimised SQL for "On This Day" and "Calendar View" requests.
-- **Data Mapper:** Converts internal database entities into clean **DTOs** for the frontend.
-- **File Provider:** Serves the generated proxy files (and originals on request) via HTTP.
-- **State Manager:** Handles user interactions (liking, starring, or hiding photos).
-
-### Anichron.UI (Next.js / React)
-
-- **Experience Layer:** Provides the "Instagram Story" navigation (swipe/tap/hold).
-- **State Store:** Manages client-side caching and pre-fetching of the next "memory" in the sequence.
+**The Worker is the only database writer.** All inserts, reconciliation, burst detection, and soft-deletes happen here. The API is strictly read-only.
 
 ## Containers
 
-Each component is isolated to optimise resource usage — keeping heavy media processing away from the responsive API.
-
-| Container | Base Image | Responsibility |
+| Container | Base image | Responsibility |
 |-----------|------------|----------------|
-| **`anichron-db`** | `postgres:17-alpine` | Persists metadata, user configs, and asset relationships. |
-| **`anichron-worker`** | `mcr.microsoft.com/dotnet/runtime:10.0-noble` (Custom, multi-arch) | **The "Heavy Lifter."** Contains `ffmpeg`. GPU acceleration detected at runtime (QuickSync → NVENC → AMF → software). Read-only access to NAS; write access to proxy storage. |
-| **`anichron-api`** | `mcr.microsoft.com/dotnet/aspnet:10.0-alpine` | **The "Gatekeeper."** Provides REST endpoints. Read-only access to both NAS and proxy storage. |
-| **`anichron-ui`** | `node:22-alpine` (or `nginx`) | **The "Interface."** Serves the web assets. Connects only to the API container. |
+| `anichron-db` | `postgres:17-alpine` | Persists metadata, user configs, and asset relationships |
+| `anichron-api` | `mcr.microsoft.com/dotnet/aspnet:10.0-alpine` | REST endpoints — read-only access to DB, NAS, and proxy storage |
+| `anichron-worker` | `mcr.microsoft.com/dotnet/runtime:10.0-noble` | Media processing — read-only NAS access; read-write proxy storage; GPU drivers on `amd64` |
 
-## Storage Layout
+One Worker container per user. See [Self-Hosting](Self-Hosting#multi-user-setup) for multi-user setup.
 
-| Path | Mount | Who |
-|------|-------|-----|
-| `/data/originals` (NAS) | `:ro` | API + Worker — originals are never modified |
-| `/data/proxies` (SSD) | `:rw` Worker / `:ro` API | Worker writes thumbnails and transcoded video; API serves them |
+## Storage layout
 
-Proxy files are stored under a two-level shard path: `/data/proxies/{id[0:2]}/{id[2:]}/{type}` (e.g., `f3/a1b2c4.../thumbnail.jpg`). See [ADR-2](Architecture-Decisions#adr-2).
+| Path | Mount | Used by |
+|------|-------|---------|
+| `/data/originals` (NAS) | `:ro` | API (on-demand originals) + Worker (crawling) — originals are **never modified** |
+| `/data/proxies` (SSD) | `:rw` Worker / `:ro` API | Worker writes proxies; API serves them |
 
-## Cross-origin Deployment
-
-The UI and API can run on different origins (ports) without a reverse proxy. Configure `CORS__ALLOWED_ORIGINS` on the API with the UI's origin. When this is empty the API assumes same-origin deployment and uses `SameSite=Strict` cookies. See [ADR-1](Architecture-Decisions#adr-1).
+Proxy files use a two-level shard path: `/data/proxies/{id[0:2]}/{id[2:]}/{type}`. See [Engineering Decisions](Engineering-Decisions#adr-2) for the rationale.

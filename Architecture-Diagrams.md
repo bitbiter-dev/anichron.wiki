@@ -1,86 +1,67 @@
 # Architecture Diagrams
 
-The diagrams are defined using [Structurizr DSL](https://structurizr.com/dsl). Render them at [structurizr.com/dsl](https://structurizr.com/dsl) or with a local Structurizr Lite instance.
+## System context
 
-## System Context
+The user accesses memories through a browser. The API serves all data and files. The Worker processes the NAS in the background and is the only component that writes to the database.
 
-![System Context](Context.png)
+```mermaid
+graph TB
+    User((User))
 
-## Container View
+    subgraph Anichron
+        UI[Web UI\nNext.js]
+        API[anichron-api\nASP.NET Core]
+        Worker[anichron-worker\n.NET Worker + FFmpeg]
+        DB[(anichron-db\nPostgreSQL)]
+    end
 
-![Container View](Container.png)
+    NAS[/NAS\n/data/originals/]
+    Proxies[/Proxy SSD\n/data/proxies/]
 
-## Structurizr DSL Source
-
+    User -->|browser| UI
+    UI -->|REST| API
+    API --> DB
+    API -->|reads| Proxies
+    API -->|on demand| NAS
+    Worker -->|crawls| NAS
+    Worker -->|writes| Proxies
+    Worker --> DB
 ```
-workspace "Anichron" "Self-hosted media flashback system"
 
-    !identifiers hierarchical
+---
 
-model {
-    user = person "User" "A person viewing their daily memories."
+## Container view
 
-    ss = softwareSystem "Anichron" "The self-hosted memory engine." {
-        web_frontend = container "Web Frontend" "Provides the UI and gallery." "Next.js / React"
-        mobile_app = container "Mobile Application" "Mobile app for on-the-go memories." "TBD"
+Shows the internal structure, base images, and data flow between containers.
 
-        api = container "API Application" "Handles 'On This Day' logic and file streaming." "ASP.NET Core / Minimal APIs"
+```mermaid
+graph LR
+    subgraph compose[Docker Compose]
+        direction TB
+        API["anichron-api\n─────────────\nASP.NET Core Minimal APIs\nAlpine · read-only"]
+        Worker["anichron-worker\n─────────────\n.NET BackgroundService\nFFmpeg · ImageSharp\nNoble · GPU drivers amd64"]
+        DB[("anichron-db\n─────────────\nPostgreSQL 17")]
+    end
 
-        worker = container "Background Worker" "Scans NAS, extracts EXIF, and handles Intel QuickSync transcoding." ".NET Worker Service / FFmpeg"
+    NAS[/"NAS\n/data/originals\n:ro"/]
+    Proxies[/"Proxy SSD\n/data/proxies\n:rw Worker · :ro API"/]
 
-        database = container "Database" "Stores file hashes, EXIF metadata, and proxy mappings." "PostgreSQL" "Database"
-    }
+    API -- queries --> DB
+    API -- reads --> Proxies
+    API -. on demand .-> NAS
+    Worker -- migrates + persists --> DB
+    Worker -- reads --> NAS
+    Worker -- writes --> Proxies
+```
 
-    origin = softwareSystem "Original Storage" "The NAS hosting high-res photos/videos." "External"
-    proxy = softwareSystem "Proxy Storage" "Fast local SSD storage for thumbnails and transcoded web-videos." "External"
+---
 
-    # Relationships
-    user -> ss.web_frontend "Views memories via"
-    user -> ss.mobile_app "Views memories via"
+## Data write boundary
 
-    ss.web_frontend -> ss.api "Requests memory batches from"
-    ss.mobile_app -> ss.api "Requests memory batches from"
+The Worker is the **only component that writes to the database**. The API is strictly read-only. This boundary is enforced by convention (no write operations in API code) rather than database-level permissions.
 
-    ss.api -> ss.database "Queries metadata for 'On This Day'"
-    ss.api -> proxy "Serves low-res thumbnails/videos from"
-    ss.api -> origin "Serves original high-res files from (on demand)"
-
-    ss.worker -> origin "Crawls and monitors"
-    ss.worker -> proxy "Writes transcoded assets to"
-    ss.worker -> ss.database "Persists metadata and file hashes to"
-}
-
-views {
-    systemContext ss "Context" {
-        include *
-        autolayout lr
-    }
-
-    container ss "Container" {
-        include *
-        autolayout tb
-    }
-
-    styles {
-        element "Element" {
-            color white
-        }
-        element "Person" {
-            background #116633
-            shape person
-        }
-        element "External" {
-            background #AFAFAF
-        }
-        element "Software System" {
-            background #2D882D
-        }
-        element "Container" {
-            background #3b7e3b
-        }
-        element "Database" {
-            shape cylinder
-        }
-    }
-}
+```mermaid
+graph LR
+    Worker -->|INSERT / UPDATE / DELETE| DB[(Database)]
+    API -->|SELECT only| DB
 ```

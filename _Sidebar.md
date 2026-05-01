@@ -1,13 +1,17 @@
 **Anichron**
 
 - [Home](Home)
+- [Features](Features)
+- [Self-Hosting](Self-Hosting)
+
+**Architecture**
+
 - [Solution Overview](Solution-Overview)
-- [Requirements](Requirements)
 - [Database Architecture](Database-Architecture)
 - [Architecture Diagrams](Architecture-Diagrams)
-- [Roadmap](Roadmap)
+- [Deployment Decisions](Deployment-Decisions)
+- [Engineering Decisions](Engineering-Decisions)
 - [Versioning and Releases](Versioning-and-Releases)
-- [Architecture Decisions](Architecture-Decisions)
 
 **Tracking**
 

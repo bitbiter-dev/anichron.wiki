@@ -1,49 +1,40 @@
 # Database Architecture
 
-## Architectural Decisions
+## Key design decisions
 
-### Temporal Query Optimisation
+**`month` and `day` as integers on `MediaAsset`** — enables "On This Day" queries as direct composite index lookups instead of `EXTRACT()` scans. See [Engineering Decisions](Engineering-Decisions#adr-2).
 
-To avoid expensive `EXTRACT` functions at runtime, the `MediaAsset` table stores `month` and `day` as separate integer columns. This allows the "On This Day" feature to run as a direct index lookup rather than a full table scan.
+**`content_hash` (XXHash64)** — file identity is hash-based, not path-based. Detects renames and moves without breaking existing metadata or interactions. Stored as a globally unique B-Tree index.
 
-### Self-Referencing Pairs (Live Photos)
+**Live Photo self-reference** — `live_photo_pair_id` is a self-referencing FK within `MediaAsset`. The `.HEIC` photo is the parent; its `.MOV` clip is the child. Data integrity is enforced at the DB level.
 
-`live_photo_pair_id` is a self-referencing foreign key within the `MediaAsset` table.
+**`Burst` decoupling** — burst group logic lives in a dedicated table rather than duplicating state across individual assets. `primary_asset_id` identifies the cover photo.
 
-- **Design:** The high-res photo (`.HEIC`) acts as the parent, pointing to its video counterpart (`.MOV`).
-- **Benefit:** Ensures data integrity — the system knows an asset is a Live Photo only if its valid video pair exists.
+**Soft-delete** — `is_soft_deleted` on `MediaAsset` preserves all user interactions if a file goes missing from the NAS and later reappears. A filtered index on `is_soft_deleted = false` keeps active queries fast.
 
-### Burst Encapsulation
-
-A dedicated `Burst` table decouples group logic from individual assets.
-
-- **Primary Asset:** `primary_asset_id` identifies the "cover" photo shown in the UI.
-- **Scalability:** Prevents property duplication across 10+ photos in a single burst.
-
-### Soft-Delete Strategy
-
-The `is_soft_deleted` flag combined with `last_seen_on_nas` enables a reconciliation workflow. If a file is missing during a NAS scan it is marked soft-deleted rather than purged, preserving all user interactions (likes/stars) if the file is later restored.
+**Global query filters** — EF Core applies soft-delete and hidden-interaction filters automatically. No query needs to remember to exclude trashed or hidden assets.
 
 ---
 
-## Indexing Strategy
+## Indexing strategy
 
-| Index Type | Columns | Purpose |
-|------------|---------|---------|
-| **Composite** | `month`, `day` | Powers the core "On This Day" flashback query. |
-| **Filtered** | `is_soft_deleted = false` | Excludes trashed files from all active gallery queries. |
-| **Unique** | `storage_config_id`, `file_path` | Prevents duplicate records for the same file per user root. |
-| **B-Tree** | `content_hash` | Move tracking — identifies renamed/moved files instantly via hash. |
-| **Unique** | `user_id`, `asset_id` (on `AssetInteraction`) | Enforces one interaction record per user per asset. |
+| Index | Columns | Purpose |
+|-------|---------|---------|
+| Composite | `month`, `day` | Powers the core On This Day query — direct lookup, no function scan |
+| Filtered B-Tree | `is_soft_deleted = false` | Excludes trashed assets from all active queries |
+| Unique B-Tree | `content_hash` | Move/rename detection; enforces no duplicate files |
+| Unique | `storage_config_id`, `file_path` | Prevents duplicate records for the same file per user |
+| Unique | `user_id`, `asset_id` on `AssetInteraction` | One interaction record per user per asset |
 
 ---
 
-## Entity Relationship Diagram
+## Entity relationship diagram
 
 ```mermaid
 erDiagram
     USER ||--o{ USER_STORAGE_CONFIG : "has"
     USER ||--o{ ASSET_INTERACTION : "performs"
+    USER ||--o{ REFRESH_TOKEN : "holds"
 
     USER_STORAGE_CONFIG ||--o{ MEDIA_ASSET : "contains"
 
@@ -54,20 +45,36 @@ erDiagram
 
     BURST ||--o{ MEDIA_ASSET : "groups"
 
-    BURST {
+    USER {
         guid id PK
-        guid primary_asset_id FK
+        string username "UQ"
+        string email "UQ"
+        string password_hash
+        boolean is_admin
+    }
+
+    REFRESH_TOKEN {
+        guid id PK
+        guid user_id FK
+        string token_hash
+        datetime expires_at
         datetime created_at
+        datetime revoked_at "nullable"
+    }
+
+    USER_STORAGE_CONFIG {
+        guid id PK
+        guid user_id FK
+        string root_path
     }
 
     MEDIA_ASSET {
         guid id PK
         guid storage_config_id FK
-        guid burst_id FK
-        guid live_photo_pair_id FK
+        guid burst_id FK "nullable"
+        guid live_photo_pair_id FK "nullable"
         string file_path "UQ per StorageConfig"
-        string content_hash "IX"
-        datetime date_captured
+        string content_hash "UQ"
         int month "IX_Composite"
         int day "IX_Composite"
         int year
@@ -77,22 +84,22 @@ erDiagram
     }
 
     METADATA {
-        guid asset_id PK "FK to MEDIA_ASSET"
+        guid asset_id PK "FK"
         int width
         int height
         int orientation_degrees
-        float latitude
-        float longitude
-        string camera_make
-        string camera_model
-        float duration_seconds
-        string color_space
+        float latitude "nullable"
+        float longitude "nullable"
+        string camera_make "nullable"
+        string camera_model "nullable"
+        float duration_seconds "nullable"
+        string color_space "nullable"
     }
 
     PROXY_FILE {
         guid id PK
         guid asset_id FK
-        string proxy_path
+        string file_path
         string proxy_type
         int size_bytes
     }
@@ -104,29 +111,14 @@ erDiagram
         boolean is_starred
         boolean is_liked
         boolean is_hidden
-        datetime last_viewed
+        float display_weight
+        datetime last_viewed "nullable"
         int view_count
     }
 
-    USER_STORAGE_CONFIG {
+    BURST {
         guid id PK
-        guid user_id FK
-        string root_path
-        boolean is_active
-    }
-
-    USER {
-        guid id PK
-        string username "UQ"
-        string email "UQ"
-        string password_hash
+        guid primary_asset_id FK
+        datetime created_at
     }
 ```
-
----
-
-## Storage & Interaction Design
-
-- **Hash-Based Identity:** `content_hash` (XXHash64) is the primary identifier for file identity, making the system resilient to NAS renames and moves.
-- **Interaction Isolation:** `AssetInteraction` stores user-specific state (likes/stars). Multiple users can share the same NAS root while keeping their "Favourites" lists completely private.
-- **Proxy Decoupling:** `ProxyFile` entries allow the system to serve small, web-ready assets (JPEG/H.264) from fast local SSD, keeping the NAS idle until high-res access is explicitly requested.
