@@ -75,3 +75,19 @@ Significant decisions that affect how Anichron is built and extended, recorded w
 **Rationale:** Ensures that anyone who runs a modified version — including as a network service — must publish their changes under the same terms. Protects against commercial SaaS forks while keeping the project fully open for self-hosters and contributors.
 
 **Implication:** A `LICENSE` file must exist at the repository root. Individual source files do not require licence headers.
+
+---
+
+## ADR-13 — Multi-architecture Docker builds
+
+**Decision:** API and Worker images are published as multi-arch manifests covering `linux/amd64` and `linux/arm64` under a single tag.
+
+**Build stage runs on the CI host, not under emulation.** `FROM --platform=$BUILDPLATFORM` on the SDK stage forces compilation to run natively on the amd64 CI runner. `dotnet publish` produces arch-neutral IL bytecode which the JIT compiler in the final container translates at startup — the same output is correct for both architectures, so native compilation is safe and avoids 10–20× QEMU overhead.
+
+**Runtime stage uses the target arch.** No `--platform` override on the base image stage; BuildKit pulls the amd64 or arm64 runtime variant as appropriate. The IL output from the build stage is copied in unchanged.
+
+**QEMU enables foreign-arch `RUN` commands.** `docker/setup-qemu-action@v3` registers QEMU with the Linux kernel so arm64 layer commands (e.g. `apt-get install`) run transparently on the amd64 CI runner.
+
+**`TARGETARCH` for conditional package installs.** BuildKit injects this variable automatically. Used in the Worker to skip `intel-media-va-driver-non-free` on arm64 — the package does not exist in arm64 apt repos.
+
+**Why not separate GPU/CPU image variants?** A single image with runtime hardware detection is simpler to operate. See [ADR-5](Deployment-Decisions#adr-5).
