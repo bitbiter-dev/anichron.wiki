@@ -7,3 +7,4 @@
 - [Architecture Diagrams](Architecture-Diagrams)
 - [Roadmap](Roadmap)
 - [Versioning and Releases](Versioning-and-Releases)
+- [Architecture Decisions](Architecture-Decisions)

@@ -33,6 +33,7 @@ Enable multiple self-hosted users with isolated state.
 | 2.2 | Implement login and session/token management | JWT or cookie-based auth |
 | 2.3 | Protect all API endpoints with authentication middleware | |
 | 2.4 | Implement `UserStorageConfig` assignment — new user picks from unassigned NAS paths | Enforce unique constraint on `(StorageConfigId, FilePath)` |
+| 2.8 | Add CORS middleware with configurable `AllowedOrigins` whitelist | Env var: `CORS__ALLOWED_ORIGINS`; cookie falls back to `SameSite=Strict` when empty; see [ADR-1](Architecture-Decisions#adr-1) |
 | 2.5 | Allow multiple Worker instances, each bound to one `UserStorageConfig` | |
 | 2.6 | Ensure `AssetInteraction` records are always scoped to a single user | Never leak one user's interactions to another |
 | 2.7 | Add user settings page (UI) | Change password, manage storage paths |
@@ -45,16 +46,16 @@ Crawl the NAS, extract metadata, compute hashes, generate all proxy types.
 
 | # | Work Item | Notes |
 |---|-----------|-------|
-| 3.1 | Implement NAS folder crawler — discover new and changed files | Periodic scan; honour read-only mount |
+| 3.1 | Implement NAS folder crawler — discover new and changed files | Configurable interval via `Worker:CrawlIntervalHours` (default 4 h); immediate crawl on startup; see [ADR-4](Architecture-Decisions#adr-4) |
 | 3.2 | Extract EXIF metadata via ImageSharp / ExifLib | Populate `Metadata`: dimensions, GPS, camera make/model, orientation (degrees), color space |
 | 3.3 | Normalise image orientation from EXIF tag to `0 / 90 / 180 / 270` degrees | Store on `Metadata.orientation_degrees` |
 | 3.4 | Compute XXHash64 `content_hash` for each file | Used for move tracking and deduplication |
 | 3.5 | Detect Live Photo pairs (`.HEIC` + `.MOV`) and link via `live_photo_pair_id` | `.HEIC` is parent; `.MOV` is child |
 | 3.6 | Detect burst sequences (rapid-fire photos) and group into a `Burst` record | Set `primary_asset_id` as cover photo |
-| 3.7 | Generate JPEG thumbnail proxy (ImageSharp) | Write to `/data/proxies`; record as `ProxyFile` with type `thumbnail` |
-| 3.8 | Generate JPEG preview proxy (full-width, compressed) | Record as `ProxyFile` with type `preview` |
-| 3.9 | Generate blurhash string | Record as `ProxyFile` with type `blurhash` |
-| 3.10 | Transcode video to 720p H.264 via FFmpeg + Intel QuickSync | Record as `ProxyFile` with type `video_720p`; fall back to software encode if no GPU |
+| 3.7 | Generate JPEG thumbnail proxy (ImageSharp) | Write to `/data/proxies/{id[0:2]}/{id[2:]}/thumbnail.jpg`; record as `ProxyFile` with type `thumbnail`; see [ADR-2](Architecture-Decisions#adr-2) |
+| 3.8 | Generate JPEG preview proxy (full-width, compressed) | Path: `.../preview.jpg`; record as `ProxyFile` with type `preview` |
+| 3.9 | Generate blurhash string | Path: `.../blurhash.txt`; record as `ProxyFile` with type `blurhash` |
+| 3.10 | Transcode video to 720p H.264 via FFmpeg | Runtime GPU detection: QuickSync → NVENC → AMF → libx264; path: `.../video_720p.mp4`; see [ADR-5](Architecture-Decisions#adr-5) |
 | 3.11 | Persist `MediaAsset` + `Metadata` + `ProxyFile` records in a single DB transaction | Worker is the only writer |
 | 3.12 | Skip already-ingested files (match on `content_hash`) | |
 
@@ -80,7 +81,7 @@ Expose read-optimised endpoints consumed by the UI.
 
 | # | Work Item | Notes |
 |---|-----------|-------|
-| 5.1 | Implement "On This Day" endpoint — return assets matching today's `month` and `day` across all prior years | Leverage composite `(month, day)` index |
+| 5.1 | Implement "On This Day" endpoint — return assets matching today's `month` and `day` across all prior years | Leverage composite `(month, day)` index; hidden assets excluded; starred assets always included and sorted first per year; see [ADR-3](Architecture-Decisions#adr-3) |
 | 5.2 | Implement Calendar endpoint — list days that have memories for a given month/year | |
 | 5.3 | Implement Monthly Recap endpoint — aggregate assets for a given month | |
 | 5.4 | Implement Seasonal Recap endpoint — aggregate assets for a given season | |
@@ -88,7 +89,7 @@ Expose read-optimised endpoints consumed by the UI.
 | 5.6 | Implement proxy file serving endpoint (thumbnail, preview, video) | Serve from `/data/proxies` SSD |
 | 5.7 | Implement on-demand original file serving endpoint | Stream from `/data/originals` NAS |
 | 5.8 | Implement DTO mapping for all response types | Never expose internal EF entities directly |
-| 5.9 | Implement user interaction endpoints: star, like, hide | Write to `AssetInteraction`; scoped to authenticated user |
+| 5.9 | Implement user interaction endpoints: star, like, hide | Write to `AssetInteraction`; scoped to authenticated user; liking sets `DisplayWeight = 2.0`; hiding excludes asset from all flashback queries; see [ADR-3](Architecture-Decisions#adr-3) |
 | 5.10 | Implement soft-deleted asset listing and cleanup endpoint | Allow users to view and permanently delete soft-deleted items |
 | 5.11 | Apply global soft-delete query filter to all asset-returning queries | Hidden by default via EF Core global filter |
 

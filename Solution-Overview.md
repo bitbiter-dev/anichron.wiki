@@ -36,7 +36,7 @@ Each component is isolated to optimise resource usage — keeping heavy media pr
 | Container | Base Image | Responsibility |
 |-----------|------------|----------------|
 | **`anichron-db`** | `postgres:17-alpine` | Persists metadata, user configs, and asset relationships. |
-| **`anichron-worker`** | `mcr.microsoft.com/dotnet/runtime:10.0-noble` (Custom) | **The "Heavy Lifter."** Contains `ffmpeg` and `intel-media-driver`. Read-only access to NAS; write access to proxy storage. |
+| **`anichron-worker`** | `mcr.microsoft.com/dotnet/runtime:10.0-noble` (Custom, multi-arch) | **The "Heavy Lifter."** Contains `ffmpeg`. GPU acceleration detected at runtime (QuickSync → NVENC → AMF → software). Read-only access to NAS; write access to proxy storage. |
 | **`anichron-api`** | `mcr.microsoft.com/dotnet/aspnet:10.0-alpine` | **The "Gatekeeper."** Provides REST endpoints. Read-only access to both NAS and proxy storage. |
 | **`anichron-ui`** | `node:22-alpine` (or `nginx`) | **The "Interface."** Serves the web assets. Connects only to the API container. |
 
@@ -46,3 +46,9 @@ Each component is isolated to optimise resource usage — keeping heavy media pr
 |------|-------|-----|
 | `/data/originals` (NAS) | `:ro` | API + Worker — originals are never modified |
 | `/data/proxies` (SSD) | `:rw` Worker / `:ro` API | Worker writes thumbnails and transcoded video; API serves them |
+
+Proxy files are stored under a two-level shard path: `/data/proxies/{id[0:2]}/{id[2:]}/{type}` (e.g., `f3/a1b2c4.../thumbnail.jpg`). See [ADR-2](Architecture-Decisions#adr-2).
+
+## Cross-origin Deployment
+
+The UI and API can run on different origins (ports) without a reverse proxy. Configure `CORS__ALLOWED_ORIGINS` on the API with the UI's origin. When this is empty the API assumes same-origin deployment and uses `SameSite=Strict` cookies. See [ADR-1](Architecture-Decisions#adr-1).
