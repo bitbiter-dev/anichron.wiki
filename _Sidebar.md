@@ -8,3 +8,8 @@
 - [Roadmap](Roadmap)
 - [Versioning and Releases](Versioning-and-Releases)
 - [Architecture Decisions](Architecture-Decisions)
+
+**Tracking**
+
+- [Issues](https://github.com/bitbiter-dev/anichron/issues)
+- [Milestones](https://github.com/bitbiter-dev/anichron/milestones)

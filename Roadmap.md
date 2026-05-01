@@ -34,6 +34,7 @@ Enable multiple self-hosted users with isolated state.
 | 2.3 | Protect all API endpoints with authentication middleware | |
 | 2.4 | Implement `UserStorageConfig` assignment — new user picks from unassigned NAS paths | Enforce unique constraint on `(StorageConfigId, FilePath)` |
 | 2.8 | Add CORS middleware with configurable `AllowedOrigins` whitelist | Env var: `CORS__ALLOWED_ORIGINS`; cookie falls back to `SameSite=Strict` when empty; see [ADR-1](Architecture-Decisions#adr-1) |
+| 2.9 | Implement admin-invite registration flow | `Invite` entity; admin creates single-use token; register endpoint validates and consumes token; see [ADR-6](Architecture-Decisions#adr-6) |
 | 2.5 | Allow multiple Worker instances, each bound to one `UserStorageConfig` | |
 | 2.6 | Ensure `AssetInteraction` records are always scoped to a single user | Never leak one user's interactions to another |
 | 2.7 | Add user settings page (UI) | Change password, manage storage paths |
@@ -46,7 +47,7 @@ Crawl the NAS, extract metadata, compute hashes, generate all proxy types.
 
 | # | Work Item | Notes |
 |---|-----------|-------|
-| 3.1 | Implement NAS folder crawler — discover new and changed files | Configurable interval via `Worker:CrawlIntervalHours` (default 4 h); immediate crawl on startup; see [ADR-4](Architecture-Decisions#adr-4) |
+| 3.1 | Implement NAS folder crawler — discover new and changed files | Configurable interval via `Worker:CrawlIntervalHours` (default 4 h); immediate crawl on startup; bounded-concurrency pipeline via `Channel<T>`; see [ADR-4](Architecture-Decisions#adr-4), [ADR-8](Architecture-Decisions#adr-8) |
 | 3.2 | Extract EXIF metadata via ImageSharp / ExifLib | Populate `Metadata`: dimensions, GPS, camera make/model, orientation (degrees), color space |
 | 3.3 | Normalise image orientation from EXIF tag to `0 / 90 / 180 / 270` degrees | Store on `Metadata.orientation_degrees` |
 | 3.4 | Compute XXHash64 `content_hash` for each file | Used for move tracking and deduplication |

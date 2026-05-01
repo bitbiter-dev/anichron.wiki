@@ -90,3 +90,73 @@ CORS__ALLOWED_ORIGINS=https://photos.myhome.net  ← production without reverse 
 **Intel media driver note:** `intel-media-va-driver` is only installed on `amd64` builds; it is omitted from the `arm64` layer. The runtime detection path handles this gracefully.
 
 **`/dev/dri` passthrough in `docker-compose.yml`:** Users who want GPU acceleration must add the device passthrough manually; omitting it causes the Worker to fall back to software encode without error.
+
+---
+
+## ADR-6 — Registration policy: admin-invite only
+
+**Decision:** User registration requires an invite token issued by an admin. The `POST /api/v1/auth/register` endpoint rejects requests that do not carry a valid, unused invite token.
+
+**Context:** A self-hosted app with open registration is a security risk — anyone who can reach the server can create an account. The first user (admin) must be able to bootstrap the system without an invite; all subsequent users require one.
+
+**Flow:**
+1. Admin calls `POST /api/v1/admin/invites` → receives a single-use token (e.g., UUID or short random string)
+2. Admin shares the token (out-of-band: email, chat, etc.)
+3. User calls `POST /api/v1/auth/register` with `{ username, email, password, inviteToken }`
+4. API validates and consumes the token; creates the user
+
+**New entity:** `Invite` — `Id`, `Token` (hashed), `CreatedByUserId`, `CreatedAt`, `ExpiresAt`, `RedeemedAt?`, `RedeemedByUserId?`
+
+**Scope:** Epic 2 (remaining work item 2.8 alongside CORS).
+
+---
+
+## ADR-7 — API URL prefix: `/api/v1/`
+
+**Decision:** All API endpoints are prefixed with `/api/v1/`. Example: `POST /api/v1/auth/login`.
+
+**Rationale:** Prevents a breaking URL change if a v2 is ever needed. Separates API routes from any future UI static-file serving on the same origin. Negligible cost to add now; significant cost to retrofit after clients exist.
+
+**Current endpoints updated:**
+- `/auth/*` → `/api/v1/auth/*`
+- `/admin/*` → `/api/v1/admin/*`
+- All future endpoint groups follow the same prefix.
+
+---
+
+## ADR-8 — Worker processing model
+
+**Decision:** Start with a bounded-concurrency pipeline using `Channel<T>`. Simple enough to reason about now; the channel depth and consumer count are configuration values, making parallelism tuneable without a rewrite.
+
+**Context:** A 200 GB library could contain tens of thousands of files. Sequential processing is too slow for first-ingest but a full job-queue framework (Hangfire) is premature. The key constraint is that processing must survive Worker restarts — already handled by the `content_hash` skip-if-exists check.
+
+**Initial configuration:** `Worker:MaxConcurrentFiles = 4` (default). Produce files into a `Channel<FileInfo>` from the crawler; N consumer tasks read from the channel and process independently.
+
+**Upgrade path:** Replacing the channel with a persistent job queue later requires only changing the producer/consumer wiring, not the processing logic itself.
+
+---
+
+## ADR-9 — Observability
+
+**Decision:** Structured JSON logging to stdout + a `GET /healthz` health endpoint. OpenTelemetry instrumentation wired but with no exporter configured by default — users opt in by setting `OTEL_EXPORTER_OTLP_ENDPOINT`.
+
+**Structured logging:** `Microsoft.Extensions.Logging` with the JSON formatter enabled in production (`ASPNETCORE_ENVIRONMENT=Production`). Human-readable in development.
+
+**Health endpoint (`GET /api/v1/healthz`):** Checks DB connectivity and proxy storage writability. Returns `200 OK` with a JSON body listing component statuses. Used by Docker health checks.
+
+**OpenTelemetry scope:**
+- Traces: HTTP requests (API), DB queries (EF Core), Worker crawl spans, per-file processing spans
+- Metrics: request duration, file processing rate, queue depth, transcoding error count
+- No external service configured by default — privacy-preserving
+
+**What is never logged or traced:** File paths, filenames, user-identifiable data. Asset IDs (GUIDs) are acceptable.
+
+---
+
+## ADR-10 — License: AGPL-3.0
+
+**Decision:** Anichron is licensed under the GNU Affero General Public License v3.0 (AGPL-3.0).
+
+**Rationale:** Ensures that anyone who runs a modified version (including as a network service) must publish their changes under the same terms. Protects against commercial SaaS forks while keeping the project fully open for self-hosters.
+
+**Implication:** A `LICENSE` file must be added to the repository root. All new source files do not require individual headers (the root `LICENSE` file is sufficient for a single-repo project).
