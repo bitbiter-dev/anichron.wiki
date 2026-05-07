@@ -25,7 +25,7 @@ cp src/.env.example src/.env
 docker-compose -f src/docker-compose.yml up -d
 ```
 
-The API is available on port `8080`. The first user to register becomes the bootstrap admin and does not need an invite token. All subsequent users must be invited by an admin.
+The API is available on port `8080`. On first startup with an empty database, a bootstrap admin account is created automatically (see [Bootstrap admin](#bootstrap-admin) below). All subsequent users must be invited by an admin.
 
 ---
 
@@ -80,16 +80,64 @@ If you have no Intel GPU, remove the `devices` block from the worker service in 
 
 ---
 
+## Rate limiting
+
+The API applies a built-in sliding-window rate limit (10 requests / 60 seconds per IP) to the login and registration endpoints. For stronger protection — especially against distributed attacks — configure rate limiting at your reverse proxy as well.
+
+---
+
 ## Cross-origin deployment
 
-If your UI and API run on **different origins** (e.g. UI on port 3000, API on port 8080), set `CORS__ALLOWED_ORIGINS` on the API container:
+If your UI and API run on **different origins** (e.g. UI on `app.example.com`, API on `api.example.com`), configure the allowed origins on the API container. The API uses [indexed ASP.NET Core array binding](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/configuration/#environment-variables):
 
 ```yaml
 environment:
-  - CORS__ALLOWED_ORIGINS=http://localhost:3000
+  - Cors__AllowedOrigins__0=https://app.example.com
+  - Cors__AllowedOrigins__1=https://localhost:3000   # optional second origin
 ```
 
-Leave it unset when using a **reverse proxy** on the same origin — the API defaults to `SameSite=Strict` cookies which are more restrictive but do not require a CORS whitelist. See [Deployment Decisions](Deployment-Decisions#adr-1) for the full explanation.
+When at least one origin is configured:
+- The API sends the correct `Access-Control-Allow-Origin` header
+- The refresh token cookie switches from `SameSite=Strict` to `SameSite=None` automatically (required for cross-origin cookie sending; still `HttpOnly` and `Secure`)
+- `AllowCredentials` is enabled on the CORS policy so the browser attaches the cookie
+
+**Leave all `Cors__AllowedOrigins__*` unset** when using a reverse proxy on the same origin — the API defaults to `SameSite=Strict` which provides stronger CSRF protection and does not require a CORS policy.
+
+---
+
+## Bootstrap admin
+
+On first startup, if the database contains no users, the API automatically creates a bootstrap admin account. The username and password are read from environment variables:
+
+| Variable | Default | Notes |
+|----------|---------|-------|
+| `BOOTSTRAP_ADMIN_USERNAME` | `admin` | Stored lowercased |
+| `BOOTSTRAP_ADMIN_PASSWORD` | `admin` | Must be changed on first login |
+
+If either variable is absent, the defaults (`admin` / `admin`) are used and a warning is logged. The account is created with `MustChangePassword = true` regardless.
+
+**Recommended setup:**
+
+```yaml
+environment:
+  - BOOTSTRAP_ADMIN_USERNAME=yourname
+  - BOOTSTRAP_ADMIN_PASSWORD=a-strong-random-password
+```
+
+Remove or clear both variables after the admin account is created — they are only read when no users exist.
+
+---
+
+## Admin password reset
+
+If you lose access to the admin account, set `ADMIN_RESET_PASSWORD` on the API container and restart:
+
+```yaml
+environment:
+  - ADMIN_RESET_PASSWORD=new-password
+```
+
+On startup, the API finds the first admin user, resets their password to the supplied value, and sets `MustChangePassword = true`. A warning is logged. **Remove the variable immediately after logging in** — it is applied on every restart while set.
 
 ---
 
@@ -109,10 +157,13 @@ Leave it unset when using a **reverse proxy** on the same origin — the API def
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `CORS__ALLOWED_ORIGINS` | *(empty)* | Comma-separated list of allowed UI origins. Leave empty for same-origin / reverse proxy deployments |
+| `Cors__AllowedOrigins__0` | *(unset)* | First allowed UI origin (e.g. `https://app.example.com`). Add `__1`, `__2`, … for additional origins |
 | `Jwt__AccessTokenMinutes` | `15` | Access token lifetime in minutes |
 | `Jwt__RefreshTokenDays` | `30` | Refresh token lifetime in days |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | *(unset)* | Set to enable OpenTelemetry traces and metrics export |
+| `BOOTSTRAP_ADMIN_USERNAME` | `admin` | Username for the bootstrap admin created on first startup (empty DB only) |
+| `BOOTSTRAP_ADMIN_PASSWORD` | `admin` | Password for the bootstrap admin. Triggers `MustChangePassword = true` |
+| `ADMIN_RESET_PASSWORD` | *(unset)* | If set, resets the first admin's password on every startup until removed |
 
 ### Worker environment variables
 

@@ -4,6 +4,18 @@ Significant decisions that affect how Anichron is built and extended, recorded w
 
 ---
 
+## ADR-14 — Email and username normalization
+
+**Decision:** Both email addresses and usernames are stored fully lowercased (`ToLowerInvariant()`) in the database. Normalization happens before any uniqueness check and before persisting.
+
+**Rationale:** PostgreSQL B-Tree indexes are case-sensitive by default. Storing original-case values while comparing lowercased values during validation creates a silent gap: `Alice` and `alice` would pass the application-level duplicate check (both normalize to `alice`) but the `SaveChangesAsync` would succeed for the first and hit a unique-index violation for the second only if the first was already committed. More critically, without normalizing the stored value, login via `alice@example.com` would fail for a user registered as `Alice@example.com` because the lookup query compares lowercased input against the stored value.
+
+RFC 5321 technically permits case-sensitive local parts in email addresses, but no real provider distinguishes them in practice. For a personal media vault, case-preserving identity adds friction without benefit.
+
+**Scope:** Usernames also have no case-preserving brand value in this family-application context.
+
+---
+
 ## ADR-2 — Proxy file path layout
 
 **Decision:** Proxy files are stored under `/data/proxies/{first2}/{rest}/{type}` where `{first2}` and `{rest}` are derived from the asset's UUID (hex, lowercase), and `{type}` is the proxy type slug.
