@@ -2,9 +2,8 @@
 
 ## Prerequisites
 
-- **Docker** and **Docker Compose** (v2)
-- A NAS or local folder containing your photos and videos, mountable as a host path
-- A host directory for proxy cache (SSD recommended)
+- Docker and Docker Compose
+- A folder of photos and videos accessible as a host path
 - Optional: Intel, NVIDIA, or AMD GPU for hardware-accelerated video transcoding
 
 ---
@@ -16,16 +15,16 @@
 cp src/.env.example src/.env
 
 # 2. Fill in your values (see Configuration reference below)
-#    Required: DB_PW, JWT_SECRET, DOCKERHUB_USERNAME, WORKER_USER
+#    Required: DB_PW, WORKER_USER
 
 # 3. Edit docker-compose.yml — replace the placeholder NAS path:
-#    /path/to/your/nas  →  your actual NAS mount path
+#    /path/to/your/nas  →  your actual mount path
 
 # 4. Start all containers
 docker-compose -f src/docker-compose.yml up -d
 ```
 
-The API is available on port `8080`. On first startup with an empty database, a bootstrap admin account is created automatically (see [Bootstrap admin](#bootstrap-admin) below). All subsequent users must be invited by an admin.
+The API is available on port `8080`.
 
 ---
 
@@ -137,21 +136,34 @@ environment:
   - ADMIN_RESET_PASSWORD=new-password
 ```
 
-On startup, the API finds the first admin user, resets their password to the supplied value, and sets `MustChangePassword = true`. A warning is logged. **Remove the variable immediately after logging in** — it is applied on every restart while set.
+On startup the API resets the password and sets `MustChangePassword = true`. A warning is logged. **Remove the variable immediately after logging in** — it is applied on every restart while set.
+
+**If exactly one admin account exists**, it is reset automatically.
+
+**If multiple admin accounts exist**, you must also set `ADMIN_RESET_USERNAME` to identify the target. Without it the API logs an error and skips the reset entirely:
+
+```yaml
+environment:
+  - ADMIN_RESET_PASSWORD=new-password
+  - ADMIN_RESET_USERNAME=alice
+```
 
 ---
 
 ## Configuration reference
 
-### `.env` file (required secrets)
+### `app.ini` and environment variables
 
-| Variable | Required | Description |
-|----------|----------|-------------|
-| `DB_PW` | Yes | PostgreSQL password for the `anichron_admin` database user |
-| `DOCKERHUB_USERNAME` | Yes | Docker Hub username used to pull the API and Worker images |
-| `JWT_SECRET` | Yes | Long random string used to sign JWT access tokens. Generate with: `openssl rand -base64 64` |
-| `WORKER_USER` | Yes | Email or username of the user this Worker instance processes |
-| `BASE_PATH` | Yes | Host base path for volume mounts (e.g. `/mnt/data`) |
+On first startup the API generates `configuration/app.ini` inside the container's working directory. The JWT signing secret is auto-generated and written there — **no manual secret generation is required.**
+
+Any setting listed below can be placed in `app.ini` instead of (or alongside) environment variables. Environment variables always take precedence over `app.ini` values.
+
+### Required variables
+
+| Variable | Description |
+|----------|-------------|
+| `DB_PW` | PostgreSQL password for the `anichron_admin` database user |
+| `WORKER__USER` | Email or username of the user this Worker instance processes |
 
 ### API environment variables
 
@@ -159,11 +171,11 @@ On startup, the API finds the first admin user, resets their password to the sup
 |----------|---------|-------------|
 | `Cors__AllowedOrigins__0` | *(unset)* | First allowed UI origin (e.g. `https://app.example.com`). Add `__1`, `__2`, … for additional origins |
 | `Jwt__AccessTokenMinutes` | `15` | Access token lifetime in minutes |
-| `Jwt__RefreshTokenDays` | `30` | Refresh token lifetime in days |
-| `OTEL_EXPORTER_OTLP_ENDPOINT` | *(unset)* | Set to enable OpenTelemetry traces and metrics export |
+| `Jwt__RefreshTokenDays` | `60` | Refresh token lifetime in days |
 | `BOOTSTRAP_ADMIN_USERNAME` | `admin` | Username for the bootstrap admin created on first startup (empty DB only) |
-| `BOOTSTRAP_ADMIN_PASSWORD` | `admin` | Password for the bootstrap admin. Triggers `MustChangePassword = true` |
-| `ADMIN_RESET_PASSWORD` | *(unset)* | If set, resets the first admin's password on every startup until removed |
+| `BOOTSTRAP_ADMIN_PASSWORD` | `admin` | Password for the bootstrap admin. Sets `MustChangePassword = true` |
+| `ADMIN_RESET_PASSWORD` | *(unset)* | Resets the target admin's password on every startup until removed |
+| `ADMIN_RESET_USERNAME` | *(unset)* | Required when multiple admin accounts exist; identifies which admin to reset |
 
 ### Worker environment variables
 
