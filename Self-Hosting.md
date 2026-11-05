@@ -15,7 +15,7 @@
 cp src/.env.example src/.env
 
 # 2. Fill in your values (see Configuration reference below)
-#    Required: DB_PW, WORKER_USER
+#    Required: DB_PW, WORKER_USER, TZ
 
 # 3. Edit docker-compose.yml — replace the placeholder NAS path:
 #    /path/to/your/nas  →  your actual mount path
@@ -164,6 +164,7 @@ Any setting listed below can be placed in `app.ini` instead of (or alongside) en
 |----------|-------------|
 | `DB_PW` | PostgreSQL password for the `anichron_admin` database user |
 | `WORKER__USER` | Email or username of the user this Worker instance processes |
+| `TZ` | The library's time zone, an IANA id such as `Pacific/Auckland`. It sets "today" for On This Day, and the zone a video recorded only in UTC (most Android phones and cameras) is read in when it has no GPS position. The API and every Worker must have the same value; `docker-compose.yml` passes one `${TZ}` to all of them. Unset, both run in UTC |
 
 ### API environment variables
 
