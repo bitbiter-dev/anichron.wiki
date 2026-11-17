@@ -40,6 +40,7 @@ graph LR
         direction TB
         API["anichron-api\n─────────────\nASP.NET Core Minimal APIs\nAlpine · read-only"]
         Worker["anichron-worker\n─────────────\n.NET BackgroundService\nFFmpeg · ImageSharp\nNoble · GPU drivers amd64"]
+        Migrate["anichron-migrate\n─────────────\nAPI image · migrate\none-shot, before API + Worker"]
         DB[("anichron-db\n─────────────\nPostgreSQL 17")]
     end
 
@@ -49,7 +50,8 @@ graph LR
     API -- queries --> DB
     API -- reads --> Proxies
     API -. on demand .-> NAS
-    Worker -- migrates + persists --> DB
+    Migrate -- migrates + seeds admin --> DB
+    Worker -- persists --> DB
     Worker -- reads --> NAS
     Worker -- writes --> Proxies
 ```

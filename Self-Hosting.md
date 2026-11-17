@@ -15,7 +15,7 @@
 cp src/.env.example src/.env
 
 # 2. Fill in your values (see Configuration reference below)
-#    Required: DB_PW, WORKER_USER, TZ
+#    Required: DB_PW, WORKER_USER, TZ, BOOTSTRAP_ADMIN_PASSWORD
 
 # 3. Edit docker-compose.yml — replace the placeholder NAS path:
 #    /path/to/your/nas  →  your actual mount path
@@ -23,6 +23,8 @@ cp src/.env.example src/.env
 # 4. Start all containers
 docker-compose -f src/docker-compose.yml up -d
 ```
+
+`up` runs the one-shot `anichron-migrate` service first. It migrates the database, creates the [bootstrap admin](#bootstrap-admin) and exits; the API and the Worker start only once it has succeeded. The API itself never touches the database at start-up.
 
 The API is available on port `8080`.
 
@@ -106,46 +108,45 @@ When at least one origin is configured:
 
 ## Bootstrap admin
 
-On first startup, if the database contains no users, the API automatically creates a bootstrap admin account. The username and password are read from environment variables:
+When the database contains no users, the `anichron-migrate` step creates a bootstrap admin account. The username and password are read from environment variables on the `anichron-migrate` service, not the API:
 
 | Variable | Default | Notes |
 |----------|---------|-------|
 | `BOOTSTRAP_ADMIN_USERNAME` | `admin` | Stored lowercased |
-| `BOOTSTRAP_ADMIN_PASSWORD` | `admin` | Must be changed on first login |
+| `BOOTSTRAP_ADMIN_PASSWORD` | *(none)* | Required while no user exists; must meet the password policy |
 
-If either variable is absent, the defaults (`admin` / `admin`) are used and a warning is logged. The account is created with `MustChangePassword = true` regardless.
+If `BOOTSTRAP_ADMIN_PASSWORD` is unset while no user exists, `anichron-migrate` fails and the API and the Worker do not start. The account is created with `MustChangePassword = true`, so the password must be changed on first login.
 
 **Recommended setup:**
 
 ```yaml
-environment:
-  - BOOTSTRAP_ADMIN_USERNAME=yourname
-  - BOOTSTRAP_ADMIN_PASSWORD=a-strong-random-password
+anichron-migrate:
+  environment:
+    - BOOTSTRAP_ADMIN_USERNAME=yourname
+    - BOOTSTRAP_ADMIN_PASSWORD=a-strong-random-password
 ```
 
-Remove or clear both variables after the admin account is created — they are only read when no users exist.
+Both variables are read only when no users exist, so you can remove them once the admin account is created.
 
 ---
 
 ## Admin password reset
 
-If you lose access to the admin account, set `ADMIN_RESET_PASSWORD` on the API container and restart:
+If you lose access to the admin account, run the migrate step once with `ADMIN_RESET_PASSWORD`:
 
-```yaml
-environment:
-  - ADMIN_RESET_PASSWORD=new-password
+```bash
+docker-compose -f src/docker-compose.yml run --rm -e ADMIN_RESET_PASSWORD=new-password anichron-migrate
 ```
 
-On startup the API resets the password and sets `MustChangePassword = true`. A warning is logged. **Remove the variable immediately after logging in** — it is applied on every restart while set.
+The step resets the password, sets `MustChangePassword = true`, logs a warning and exits. The password is passed only to that one run, so it does not stay in any container's environment. (Setting the variable on the `anichron-migrate` service in `docker-compose.yml` instead applies it on every `up` until you remove it.)
 
 **If exactly one admin account exists**, it is reset automatically.
 
-**If multiple admin accounts exist**, you must also set `ADMIN_RESET_USERNAME` to identify the target. Without it the API logs an error and skips the reset entirely:
+**If multiple admin accounts exist**, you must also set `ADMIN_RESET_USERNAME` to identify the target. Without it the step logs an error and skips the reset entirely:
 
-```yaml
-environment:
-  - ADMIN_RESET_PASSWORD=new-password
-  - ADMIN_RESET_USERNAME=alice
+```bash
+docker-compose -f src/docker-compose.yml run --rm \
+  -e ADMIN_RESET_PASSWORD=new-password -e ADMIN_RESET_USERNAME=alice anichron-migrate
 ```
 
 ---
@@ -173,9 +174,16 @@ Any setting listed below can be placed in `app.ini` instead of (or alongside) en
 | `Cors__AllowedOrigins__0` | *(unset)* | First allowed UI origin (e.g. `https://app.example.com`). Add `__1`, `__2`, … for additional origins |
 | `Jwt__AccessTokenMinutes` | `15` | Access token lifetime in minutes |
 | `Jwt__RefreshTokenDays` | `60` | Refresh token lifetime in days |
-| `BOOTSTRAP_ADMIN_USERNAME` | `admin` | Username for the bootstrap admin created on first startup (empty DB only) |
-| `BOOTSTRAP_ADMIN_PASSWORD` | `admin` | Password for the bootstrap admin. Sets `MustChangePassword = true` |
-| `ADMIN_RESET_PASSWORD` | *(unset)* | Resets the target admin's password on every startup until removed |
+
+### Migrate step environment variables
+
+`anichron-migrate` runs the API image with the `migrate` argument. Besides the PostgreSQL connection, it reads:
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `BOOTSTRAP_ADMIN_USERNAME` | `admin` | Username for the bootstrap admin (empty DB only) |
+| `BOOTSTRAP_ADMIN_PASSWORD` | *(none)* | Password for the bootstrap admin; required while no user exists. Sets `MustChangePassword = true` |
+| `ADMIN_RESET_PASSWORD` | *(unset)* | Resets the target admin's password on each run of the step while set |
 | `ADMIN_RESET_USERNAME` | *(unset)* | Required when multiple admin accounts exist; identifies which admin to reset |
 
 ### Worker environment variables
