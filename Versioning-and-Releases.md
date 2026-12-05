@@ -6,11 +6,13 @@ Anichron images follow [Semantic Versioning](https://semver.org) (`MAJOR.MINOR.P
 
 ## Development phases
 
-| Phase | Meaning | First release |
-|-------|---------|---------------|
-| **Dev** | Active development, no stability guarantee | From the first commit |
-| **Beta** | Core product works end-to-end; used in practice, bugs expected | After Epic 6 (Flashback UI) |
-| **Stable** | Production-ready `1.0.0` release | After Epics 7–8 are complete or explicitly deferred |
+| Phase | Meaning | Ends when |
+|-------|---------|-----------|
+| **Alpha** | Active development, no stability guarantee. Only `edge` and `sha-…` images. | Every issue labelled [`alpha`](https://github.com/bitbiter-dev/anichron/issues?q=is%3Aissue+label%3Aalpha) is closed; then `v1.0.0-beta.1` is tagged. |
+| **Beta** | Real use on a real library, bugs expected. Every upgrade keeps the data promise ([ADR 0022](https://github.com/bitbiter-dev/anichron/blob/master/docs/adr/0022-beta-keeps-what-people-made.md)). | Every issue labelled [`v1.0`](https://github.com/bitbiter-dev/anichron/issues?q=is%3Aissue+label%3Av1.0) is closed (Recaps with the Memories hub; Notifications by email and web push), every beta-to-beta upgrade kept the promise, and no data-loss or privacy bug is open. |
+| **Stable** | `1.0.0` and later. | |
+
+Issues labelled `deferred` wait until after 1.0. Every other open issue is beta work.
 
 ---
 
@@ -92,6 +94,8 @@ git push origin v1.0.0-beta.1
 ```
 
 GitHub Actions detects the tag push and builds + pushes the image automatically. Check the Actions tab for progress.
+
+If the release changes configuration or environment variables, its GitHub release notes say what to change (ADR 0022).
 
 ### Stable release
 
