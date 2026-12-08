@@ -48,7 +48,7 @@ Beyond the daily flashback:
 
 ## Notifications
 
-Anichron can send a daily email at a time you choose, containing a thumbnail grid of today's memories and a deep link that opens the story directly. Opt-in per user; skipped automatically if you have no memories for today.
+Planned for 1.0: a daily web push from the installed app, with a deep link to today's memories ([#755](https://github.com/bitbiter-dev/anichron/issues/755)).
 
 ---
 
