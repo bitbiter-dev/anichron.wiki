@@ -1,6 +1,6 @@
 # Versioning and Releases
 
-Anichron images follow [Semantic Versioning](https://semver.org) (`MAJOR.MINOR.PATCH`). Git tags on the `master` branch drive all Docker image releases — there is no manual tagging step in the CI configuration itself.
+Anichron images follow [Semantic Versioning](https://semver.org) (`MAJOR.MINOR.PATCH`). A `v*.*.*` tag on a `master` commit promotes the images `master` already published for it; nothing is rebuilt ([ADR 0030](https://github.com/bitbiter-dev/anichron/blob/master/docs/adr/0030-a-release-promotes-the-image-master-published.md)).
 
 ---
 
@@ -82,38 +82,7 @@ git push origin v1.0.0
 
 ## How to cut a release
 
-### Prerequisites
-- The commit you want to release is already merged to `master`.
-- Your local `master` is up to date: `git pull origin master`
-
-### Beta release
-
-```bash
-git tag v1.0.0-beta.1
-git push origin v1.0.0-beta.1
-```
-
-GitHub Actions detects the tag push and builds + pushes the image automatically. Check the Actions tab for progress.
-
-If the release changes configuration or environment variables, its GitHub release notes say what to change (ADR 0022).
-
-### Stable release
-
-```bash
-git tag v1.0.0
-git push origin v1.0.0
-```
-
-This applies `1.0.0`, `1.0`, `1`, `latest`, and the short SHA. No other steps required.
-
-### Patch release
-
-```bash
-git tag v1.0.1
-git push origin v1.0.1
-```
-
-`1.0` and `1` float forward to this tag. `1.0.0` remains unchanged.
+The runbook is [`docs/releasing.md`](https://github.com/bitbiter-dev/anichron/blob/master/docs/releasing.md): prerequisites, the tag, finishing the draft release, and the stack check.
 
 ---
 
@@ -130,7 +99,7 @@ Tags must match `vMAJOR.MINOR.PATCH` or `vMAJOR.MINOR.PATCH-LABEL.N`:
 | `v1.0.0-beta.2` | Second beta iteration |
 | `v2.0.0-beta.1` | Beta for a major version |
 
-Tags that do not match `v*.*.*` are ignored by the pipeline.
+Tags that do not match `v*.*.*` are ignored by the release workflow; a `v*.*.*` tag of another shape fails it.
 
 ---
 
