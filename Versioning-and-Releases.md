@@ -9,7 +9,7 @@ Anichron images follow [Semantic Versioning](https://semver.org) (`MAJOR.MINOR.P
 | Phase | Meaning | Ends when |
 |-------|---------|-----------|
 | **Alpha** | Active development, no stability guarantee. Only `edge` and `sha-…` images. | Every issue labelled [`alpha`](https://github.com/bitbiter-dev/anichron/issues?q=is%3Aissue+label%3Aalpha) is closed; then `v1.0.0-beta.1` is tagged. |
-| **Beta** | Real use on a real library, bugs expected. Every upgrade keeps the data promise ([ADR 0022](https://github.com/bitbiter-dev/anichron/blob/master/docs/adr/0022-beta-keeps-what-people-made.md)). | Every issue labelled [`v1.0`](https://github.com/bitbiter-dev/anichron/issues?q=is%3Aissue+label%3Av1.0) is closed (Recaps with the Memories hub; Notifications by web push), every beta-to-beta upgrade kept the promise, and no data-loss or privacy bug is open. |
+| **Beta** | Real use on a real library, bugs expected. Every upgrade keeps the data promise ([ADR 0022](https://github.com/bitbiter-dev/anichron/blob/master/docs/adr/0022-beta-keeps-what-people-made.md)). | Every issue labelled [`beta`](https://github.com/bitbiter-dev/anichron/issues?q=is%3Aissue+label%3Abeta) is closed (Recaps with the Memories hub; Notifications by web push), every beta-to-beta upgrade kept the promise, and no data-loss or privacy bug is open. |
 | **Stable** | `1.0.0` and later. | |
 
 Issues labelled `deferred` wait until after 1.0. Open issues with no release label are beta work.
