@@ -12,7 +12,7 @@ Anichron images follow [Semantic Versioning](https://semver.org) (`MAJOR.MINOR.P
 | **Beta** | Real use on a real library, bugs expected. Every upgrade keeps the data promise ([ADR 0022](https://github.com/bitbiter-dev/anichron/blob/master/docs/adr/0022-beta-keeps-what-people-made.md)). | Every issue labelled [`beta`](https://github.com/bitbiter-dev/anichron/issues?q=is%3Aissue+label%3Abeta) is closed (Recaps with the Memories hub; Notifications by web push), every beta-to-beta upgrade kept the promise, and no data-loss or privacy bug is open. |
 | **Stable** | `1.0.0` and later. | |
 
-Issues labelled `deferred` wait until after 1.0. Open issues with no release label are beta work.
+After 1.0, issues labelled `vX.Y` are closed before the next minor or major release. An issue with no release label holds back no release.
 
 ---
 
